@@ -3,6 +3,7 @@ const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const { Op } = require("sequelize");
 const PasswordReset = require("../models/PasswordReset");
+const Notification = require("../models/Notification");
 const generateToken = require("../utils/generateToken");
 const { toPublicUser } = require("../utils/userNormalizer");
 const { isInactiveUser } = require("../utils/employmentStatus");
@@ -117,6 +118,37 @@ const register = async (req, res) => {
       approvalStatus: "pending",
       approvedAt: null,
     });
+
+    try {
+      const adminAndMasterUsers = await User.findAll({
+        where: {
+          role: { [Op.in]: ["admin", "master"] },
+        },
+        attributes: ["id", "role", "professional"],
+      });
+
+      const activeRecipients = adminAndMasterUsers.filter((recipient) => !isInactiveUser(recipient));
+      if (activeRecipients.length > 0) {
+        await Notification.bulkCreate(
+          activeRecipients.map((recipient) => ({
+            userId: recipient.id,
+            title: "New Staff Registration",
+            message: `${user.name} (${user.email || user.userName}) registered and is awaiting approval.`,
+            type: "employee_registration",
+            module: "employee_access",
+            isRead: false,
+            meta: {
+              userId: user.id,
+              employeeName: user.name,
+              employeeEmail: user.email,
+              targetPath: "/admin/access",
+            },
+          }))
+        );
+      }
+    } catch (notificationErr) {
+      console.error("Failed to create staff registration notifications:", notificationErr.message);
+    }
 
     return res.status(201).json({
       message: "Registration submitted successfully. Wait for admin approval before logging in.",
