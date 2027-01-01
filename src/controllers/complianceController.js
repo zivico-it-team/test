@@ -23,6 +23,11 @@ const departmentOf = (user) => {
   const professional = professionalOf(user);
   return value(professional.department || professional.teamName || user?.department);
 };
+const departmentsOf = (user) => {
+  const professional = professionalOf(user);
+  const list = Array.isArray(professional.departments) ? professional.departments : [];
+  return [...new Set([...list, professional.department, professional.teamName, user?.department].map(value).filter(Boolean))];
+};
 const isActiveEmployee = (user) => {
   const professional = professionalOf(user);
   return value(professional.employmentStatus || user?.employmentStatus || user?.status || "active") !== "inactive";
@@ -41,11 +46,11 @@ const isComplianceEmployee = (user) =>
 const canReviewAll = (user) => {
   const role = value(user?.role);
   return ["admin", "master"].includes(role) ||
-    (role === "manager" && ["compliance", "sales", "retention"].includes(departmentOf(user)));
+    (role === "manager" && departmentsOf(user).some((d) => ["compliance", "sales", "retention"].includes(d)));
 };
 const canUseCompliance = (user) => isComplianceEmployee(user) || canReviewAll(user);
 const canCommentOnComplaints = (user) =>
-  value(user?.role) === "manager" && ["sales", "retention"].includes(departmentOf(user));
+  value(user?.role) === "manager" && departmentsOf(user).some((d) => ["sales", "retention"].includes(d));
 
 const requireComplianceAccess = (req, res) => {
   if (!canUseCompliance(req.user)) {

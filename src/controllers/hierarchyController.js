@@ -50,7 +50,16 @@ const pickUser = (u) => {
     employeeId: normalized.employeeId || professional?.employeeId || "",
     designation: professional?.designation || "",
     teamName: professional?.teamName || "",
-    department: professional?.department || "",
+    department:
+      Array.isArray(professional?.departments) && professional.departments.length > 0
+        ? professional.departments.join(", ")
+        : professional?.department || "",
+    departments:
+      Array.isArray(professional?.departments) && professional.departments.length > 0
+        ? professional.departments
+        : professional?.department
+          ? [professional.department]
+          : [],
     reportingManager: professional?.reportingManager || "",
     joiningDate: professional?.joiningDate || null,
     workLocation: professional?.workLocation || "",

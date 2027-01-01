@@ -15,8 +15,13 @@ const toWorkResponse = (record) => {
   return { ...data, workItems: workItemsOf(data) };
 };
 const departmentOf = (user) => value(professionalOf(user).department || professionalOf(user).teamName || user?.department);
+const departmentsOf = (user) => {
+  const p = professionalOf(user);
+  const list = Array.isArray(p.departments) ? p.departments : [];
+  return [...new Set([...list, p.department, p.teamName, user?.department].map(value).filter(Boolean))];
+};
 const isItEmployee = (user) => value(user?.role) === "employee" && departmentOf(user) === "it";
-const canReviewAll = (user) => ["admin", "master"].includes(value(user?.role)) || (value(user?.role) === "manager" && departmentOf(user) === "it");
+const canReviewAll = (user) => ["admin", "master"].includes(value(user?.role)) || (value(user?.role) === "manager" && departmentsOf(user).includes("it"));
 const hasAccess = (user) => isItEmployee(user) || canReviewAll(user);
 const requireAccess = (req, res) => {
   if (!hasAccess(req.user)) { res.status(403).json({ message: "IT Daily Work is restricted to IT employees and authorized reviewers" }); return false; }

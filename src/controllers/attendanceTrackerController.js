@@ -103,7 +103,11 @@ const getDepartmentScopeForManager = (viewer) => {
   }
 
   const professional = toPlainObject(viewer?.professional, {});
-  const department = normalizeText(professional.department);
+  const multiDepartments = Array.isArray(professional.departments)
+    ? professional.departments.map((d) => String(d || "").trim()).filter(Boolean)
+    : [];
+  const singleDepartment = String(professional.department || "").trim();
+  const allDepartments = [...new Set([...multiDepartments, ...(singleDepartment ? [singleDepartment] : [])])];
   const teamName = normalizeText(professional.teamName);
   const managerKeys = [
     viewer?.id,
@@ -115,13 +119,13 @@ const getDepartmentScopeForManager = (viewer) => {
   ]
     .map(normalizeText)
     .filter(Boolean);
-  const values = [department, teamName].filter(Boolean);
+  const values = [...allDepartments.map(normalizeText), teamName].filter(Boolean);
 
   return {
     isScoped: true,
     values: new Set(values),
     managerKeys: new Set(managerKeys),
-    label: professional.department || professional.teamName || "",
+    label: allDepartments.join(", ") || professional.teamName || "",
   };
 };
 

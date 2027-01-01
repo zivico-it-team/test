@@ -158,6 +158,23 @@ const extractProfessional = (payload = {}, existingProfessional = {}) => {
     payload.leaveBalance ||
     payload.leaveBalances;
 
+  const rawDepartments =
+    professionalPayload.departments ??
+    payload.departments ??
+    existing.departments;
+  const fallbackDepartment = String(
+    professionalPayload.department ??
+      payload.department ??
+      existing.department ??
+      ""
+  ).trim();
+  const normalizedDepartments = Array.isArray(rawDepartments)
+    ? [...new Set(rawDepartments.map((d) => String(d || "").trim()).filter(Boolean))]
+    : fallbackDepartment
+      ? [fallbackDepartment]
+      : [];
+  const primaryDepartment = normalizedDepartments[0] || fallbackDepartment || "";
+
   return {
     ...existing,
     ...professionalPayload,
@@ -171,11 +188,8 @@ const extractProfessional = (payload = {}, existingProfessional = {}) => {
       payload.designation ??
       existing.designation ??
       "",
-    department:
-      professionalPayload.department ??
-      payload.department ??
-      existing.department ??
-      "",
+    department: primaryDepartment,
+    departments: normalizedDepartments,
     ...(payloadLeaveBalance !== undefined ? { leaveBalance: normalizeLeaveBalancePayload(payloadLeaveBalance) } : {}),
   };
 };
