@@ -103,4 +103,10 @@ router.get(
   h.hierarchyOverview
 );
 
+router.get(
+  "/birthdays-today",
+  protect,
+  h.birthdaysToday
+);
+
 module.exports = router;

@@ -293,4 +293,71 @@ const hierarchyOverview = async (req, res) => {
   }
 };
 
-module.exports = { hierarchyOverview };
+const getTodayMonthDay = () => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: process.env.APP_TIMEZONE || "Asia/Colombo",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  return {
+    month: Number(parts.find((p) => p.type === "month")?.value || 0),
+    day: Number(parts.find((p) => p.type === "day")?.value || 0),
+  };
+};
+
+const getDobMonthDay = (dobValue) => {
+  if (!dobValue) return null;
+  const raw = String(dobValue).trim();
+  const ymd = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (ymd) {
+    return { month: Number(ymd[2]), day: Number(ymd[3]) };
+  }
+  const parsed = new Date(dobValue);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return { month: parsed.getMonth() + 1, day: parsed.getDate() };
+};
+
+const birthdaysToday = async (_req, res) => {
+  try {
+    const today = getTodayMonthDay();
+    const users = await User.findAll({
+      attributes: [
+        "id",
+        "name",
+        "userName",
+        "role",
+        "dob",
+        "professional",
+        "profileImageUrl",
+      ],
+      order: [["name", "ASC"]],
+    });
+
+    const birthdays = users
+      .map((u) => toPublicUser(u))
+      .filter((u) => matchesEmploymentStatus(u, "active"))
+      .filter((u) => {
+        const dob = getDobMonthDay(u.dob);
+        return dob && dob.month === today.month && dob.day === today.day;
+      })
+      .map((u) => {
+        const prof = parseProfessional(u.professional);
+        return {
+          id: u.id,
+          name: u.name || u.userName || "Team Member",
+          userName: u.userName || "",
+          role: u.role || "employee",
+          department: prof?.department || "",
+          designation: prof?.designation || "",
+          profileImageUrl: u.profileImageUrl || "",
+        };
+      });
+
+    res.set("Cache-Control", "no-store");
+    return res.json({ birthdays });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+};
+
+module.exports = { hierarchyOverview, birthdaysToday };
