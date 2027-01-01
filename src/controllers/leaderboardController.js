@@ -3,7 +3,37 @@ const LeaderboardPerformance = require("../models/LeaderboardPerformance");
 const LeaderboardRankingHistory = require("../models/LeaderboardRankingHistory");
 const LeaderboardMonthlyCycle = require("../models/LeaderboardMonthlyCycle");
 const { sequelize } = require("../config/db");
+const { DataTypes } = require("sequelize");
 const { matchesEmploymentStatus } = require("../utils/employmentStatus");
+
+let quarterColumnsReadyPromise = null;
+
+const ensureQuarterColumns = async () => {
+  if (!quarterColumnsReadyPromise) {
+    quarterColumnsReadyPromise = (async () => {
+      const qi = sequelize.getQueryInterface();
+      const table = await qi.describeTable("leaderboard_performances");
+      if (!table.quarterAchieved) {
+        await qi.addColumn("leaderboard_performances", "quarterAchieved", {
+          type: DataTypes.INTEGER,
+          allowNull: false,
+          defaultValue: 0,
+        });
+      }
+      if (!table.quarterUpdatedBy) {
+        await qi.addColumn("leaderboard_performances", "quarterUpdatedBy", {
+          type: DataTypes.STRING(120),
+          allowNull: false,
+          defaultValue: "",
+        });
+      }
+    })().catch((err) => {
+      quarterColumnsReadyPromise = null;
+      throw err;
+    });
+  }
+  return quarterColumnsReadyPromise;
+};
 
 const toNumber = (value, fallback = 0) => {
   const n = Number(value);
@@ -92,6 +122,7 @@ const getRankedLeaderboard = async (
   employmentStatus = "active",
   inactiveMonthKey = ""
 ) => {
+  await ensureQuarterColumns();
   const [employees, performances] = await Promise.all([
       User.findAll({
         where: { role: "employee" },
@@ -121,6 +152,7 @@ const getRankedLeaderboard = async (
       const perf = perfMap.get(String(employee.id)) || {};
       const target = toNonNegativeInt(perf.target, 0);
       const achieved = toNonNegativeInt(perf.achieved, 0);
+      const quarterAchieved = toNonNegativeInt(perf.quarterAchieved, 0);
       const progress = getProgress(achieved, target);
 
       return {
@@ -142,8 +174,10 @@ const getRankedLeaderboard = async (
         employeeUpdatedAt: employee.updatedAt || null,
         target,
         achieved,
+        quarterAchieved,
         progress,
         updatedBy: perf.updatedBy || "",
+        quarterUpdatedBy: perf.quarterUpdatedBy || "",
         updatedAt: perf.updatedAt || null,
       };
     });
@@ -399,19 +433,21 @@ const resetMonthlyAchieved = async (req, res) => {
 
 const updatePerformance = async (req, res) => {
   try {
+    await ensureQuarterColumns();
     await ensureLeaderboardMonthRollover();
     const employeeId = String(req.body?.employeeId || "").trim();
     const hasTarget = req.body?.target !== undefined;
     const hasAchieved = req.body?.achieved !== undefined;
+    const hasQuarterAchieved = req.body?.quarterAchieved !== undefined;
 
     if (!employeeId) {
       return res.status(400).json({ message: "employeeId is required" });
     }
 
-    if (!hasTarget && !hasAchieved) {
+    if (!hasTarget && !hasAchieved && !hasQuarterAchieved) {
       return res
         .status(400)
-        .json({ message: "target or achieved value is required" });
+        .json({ message: "target, achieved, or quarterAchieved value is required" });
     }
 
     const employee = await User.findOne({
@@ -435,14 +471,25 @@ const updatePerformance = async (req, res) => {
         employeeId,
         target: 0,
         achieved: 0,
+        quarterAchieved: 0,
         updatedBy:
           req.body?.updatedBy ||
           req.user?.name ||
           req.user?.userName ||
           req.user?.email ||
           "System",
+        quarterUpdatedBy: "",
       },
     });
+
+    const actorName =
+      String(
+        req.body?.updatedBy ||
+          req.user?.name ||
+          req.user?.userName ||
+          req.user?.email ||
+          "System"
+      ).trim() || "System";
 
     if (hasTarget) {
       performance.target = toNonNegativeInt(req.body.target, performance.target);
@@ -452,14 +499,17 @@ const updatePerformance = async (req, res) => {
       performance.achieved = toNonNegativeInt(req.body.achieved, performance.achieved);
     }
 
-    performance.updatedBy =
-      String(
-        req.body?.updatedBy ||
-          req.user?.name ||
-          req.user?.userName ||
-          req.user?.email ||
-          "System"
-      ).trim() || "System";
+    if (hasTarget || hasAchieved) {
+      performance.updatedBy = actorName;
+    }
+
+    if (hasQuarterAchieved) {
+      performance.quarterAchieved = toNonNegativeInt(
+        req.body.quarterAchieved,
+        performance.quarterAchieved
+      );
+      performance.quarterUpdatedBy = actorName;
+    }
 
     await performance.save();
 
@@ -481,8 +531,10 @@ const updatePerformance = async (req, res) => {
         employmentStatus: matchesEmploymentStatus(e, "inactive") ? "inactive" : "active",
         target: p.target,
         achieved: p.achieved,
+        quarterAchieved: p.quarterAchieved ?? 0,
         progress: getProgress(p.achieved, p.target),
         updatedBy: p.updatedBy || "",
+        quarterUpdatedBy: p.quarterUpdatedBy || "",
         updatedAt: p.updatedAt || null,
       },
     });

@@ -26,10 +26,20 @@ const LeaderboardPerformance = sequelize.define(
       allowNull: false,
       defaultValue: 0,
     },
+    quarterAchieved: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+    },
     updatedBy: {
       type: DataTypes.STRING(120),
       allowNull: false,
       defaultValue: "System",
+    },
+    quarterUpdatedBy: {
+      type: DataTypes.STRING(120),
+      allowNull: false,
+      defaultValue: "",
     },
   },
   {
