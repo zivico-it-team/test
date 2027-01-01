@@ -72,7 +72,19 @@ const login = async (req, res) => {
 
 const register = async (req, res) => {
   try {
-    const { name, email, password, phone, address, userName } = req.body;
+    const {
+      name,
+      email,
+      password,
+      phone,
+      address,
+      userName,
+      nic,
+      nicNo,
+      dob,
+      gender,
+      nationality,
+    } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({ message: "name, email, password are required" });
@@ -106,6 +118,12 @@ const register = async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
+    const allowedGenders = ["Male", "Female", "Other", "Not specified"];
+    const resolvedGender = allowedGenders.includes(String(gender || "").trim())
+      ? String(gender).trim()
+      : "Not specified";
+    const parsedDob = dob ? new Date(dob) : null;
+    const resolvedDob = parsedDob && !Number.isNaN(parsedDob.getTime()) ? parsedDob : null;
 
     const user = await User.create({
       name: String(name).trim(),
@@ -113,6 +131,10 @@ const register = async (req, res) => {
       userName: resolvedUserName,
       password: hashedPassword,
       phone: phone || "",
+      nic: String(nic || nicNo || "").trim(),
+      dob: resolvedDob,
+      gender: resolvedGender,
+      nationality: String(nationality || "").trim(),
       addressLine: address || "",
       role: "employee",
       approvalStatus: "pending",
