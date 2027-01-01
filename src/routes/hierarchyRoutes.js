@@ -109,4 +109,10 @@ router.get(
   h.birthdaysToday
 );
 
+router.get(
+  "/staff-avatars",
+  protect,
+  h.staffAvatars
+);
+
 module.exports = router;

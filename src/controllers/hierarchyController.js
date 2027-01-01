@@ -233,27 +233,62 @@ const hierarchyOverview = async (req, res) => {
       });
     }
 
-    const managerByTeamName = new Map();
+    const managerNamesByTeamKey = new Map();
+    const addManagerForKey = (rawKey, name) => {
+      const key = String(rawKey || "").trim().toLowerCase();
+      if (!key || !name) return;
+      if (!managerNamesByTeamKey.has(key)) {
+        managerNamesByTeamKey.set(key, []);
+      }
+      const list = managerNamesByTeamKey.get(key);
+      if (!list.includes(name)) {
+        list.push(name);
+      }
+    };
+
     managers.forEach((manager) => {
       const professional = parseProfessional(manager?.professional);
-      const teamKey = String(professional?.teamName || professional?.department || "")
-        .trim()
-        .toLowerCase();
-      if (teamKey && !managerByTeamName.has(teamKey)) {
-        managerByTeamName.set(teamKey, manager.name);
-      }
+      const deptList = Array.isArray(professional?.departments)
+        ? professional.departments
+        : [];
+      const keys = [
+        ...deptList,
+        professional?.department,
+        professional?.teamName,
+        manager?.department,
+      ];
+      keys.forEach((k) => {
+        const normalized = String(k || "").trim().toLowerCase();
+        if (!normalized) return;
+        addManagerForKey(normalized, manager.name);
+        if (normalized === "complaints") addManagerForKey("compliance", manager.name);
+        if (normalized === "compliance") addManagerForKey("complaints", manager.name);
+        if (normalized === "administration") addManagerForKey("admin", manager.name);
+        if (normalized === "admin") addManagerForKey("administration", manager.name);
+      });
     });
+
+    if (hrManager?.name && !managerNamesByTeamKey.has("hr")) {
+      addManagerForKey("hr", hrManager.name);
+    }
 
     const teams = Array.from(teamsMap.entries())
       .map(([teamName, members]) => {
         const teamKey = String(teamName || "")
           .trim()
           .toLowerCase();
+        const directManagers = managerNamesByTeamKey.get(teamKey) || [];
+        const fallbackReportingManagers =
+          directManagers.length === 0
+            ? [...new Set(members.map((m) => String(m?.reportingManager || "").trim()).filter(Boolean))]
+            : [];
+        const managedBy = [...directManagers, ...fallbackReportingManagers].join(", ");
+
         return {
           teamName,
           members,
           membersCount: members.length,
-          managedBy: managerByTeamName.get(teamKey) || "",
+          managedBy,
         };
       })
       .sort((a, b) => a.teamName.localeCompare(b.teamName));
@@ -360,4 +395,29 @@ const birthdaysToday = async (_req, res) => {
   }
 };
 
-module.exports = { hierarchyOverview, birthdaysToday };
+const staffAvatars = async (_req, res) => {
+  try {
+    const users = await User.findAll({
+      attributes: ["id", "name", "role", "professional", "profileImageUrl"],
+      order: [["name", "ASC"]],
+    });
+
+    const staff = users
+      .map((u) => toPublicUser(u))
+      .filter((u) => matchesEmploymentStatus(u, "active"))
+      .filter((u) => String(u.profileImageUrl || "").trim() !== "")
+      .map((u) => ({
+        id: u.id,
+        name: u.name || "Staff",
+        role: u.role || "employee",
+        profileImageUrl: u.profileImageUrl,
+      }));
+
+    res.set("Cache-Control", "no-store");
+    return res.json({ staff });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+};
+
+module.exports = { hierarchyOverview, birthdaysToday, staffAvatars };
