@@ -182,15 +182,46 @@ const hierarchyOverview = async (req, res) => {
         !isHRProfile(u)
     );
 
-    // group employees by teamName
+    // group employees by teamName (separating Admin staff into "Admin" team)
     const employees = users.filter((u) => u.role === "employee");
+
+    const isAdminStaff = (u) => {
+      const designation = getDesignation(u);
+      const department = getDepartment(u);
+      return (
+        department === "admin" ||
+        department === "administration" ||
+        designation.includes("admin")
+      );
+    };
+
+    const getMemberHierarchyRank = (member) => {
+      const designation = normalizeValue(member?.designation);
+      if (designation.includes("team leader") && !designation.includes("assistant")) {
+        return 1;
+      }
+      if (designation.includes("assistant team leader") || (designation.includes("assistant") && designation.includes("leader"))) {
+        return 2;
+      }
+      return 3;
+    };
 
     const teamsMap = new Map();
     for (const e of employees) {
       const professional = parseProfessional(e?.professional);
-      const teamName = professional?.teamName || professional?.department || "Unassigned";
+      const teamName = isAdminStaff(e)
+        ? "Admin"
+        : professional?.teamName || professional?.department || "Unassigned";
       if (!teamsMap.has(teamName)) teamsMap.set(teamName, []);
       teamsMap.get(teamName).push(pickUser(e));
+    }
+
+    for (const [, members] of teamsMap.entries()) {
+      members.sort((a, b) => {
+        const rankDiff = getMemberHierarchyRank(a) - getMemberHierarchyRank(b);
+        if (rankDiff !== 0) return rankDiff;
+        return String(a?.name || "").localeCompare(String(b?.name || ""));
+      });
     }
 
     const managerByTeamName = new Map();
