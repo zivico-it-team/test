@@ -24,6 +24,7 @@ const { clearCachedUser } = require("../middleware/authMiddleware");
 const { isAdminLikeRole, normalizeRole } = require("../utils/roleUtils");
 
 const MANAGER_LIKE_ROLES = ["manager", "master"];
+const MASTER_MANAGED_ROLES = ["manager", "master", "admin", "hr"];
 const STAFF_ACCOUNT_ROLES = ["employee", "manager", "master"];
 
 const isManagerLikeRole = (role) => MANAGER_LIKE_ROLES.includes(normalizeRole(role));
@@ -569,8 +570,12 @@ const getManagers = async (req, res) => {
 // GET single manager by id
 const getManagerById = async (req, res) => {
   try {
+    const allowedRoles =
+      normalizeRole(req.user?.role) === "master"
+        ? MASTER_MANAGED_ROLES
+        : MANAGER_LIKE_ROLES;
     const manager = await User.findOne({
-      where: { id: req.params.id, role: { [Op.in]: MANAGER_LIKE_ROLES } },
+      where: { id: req.params.id, role: { [Op.in]: allowedRoles } },
       attributes: { exclude: ["password"] },
     });
 
@@ -608,11 +613,16 @@ const updateManager = async (req, res) => {
       "skills",
     ];
 
+    const isMasterActor = normalizeRole(req.user?.role) === "master";
+    const allowedTargetRoles = isMasterActor ? MASTER_MANAGED_ROLES : MANAGER_LIKE_ROLES;
+
     if (req.body.role !== undefined) {
       const nextRole = normalizeRole(req.body.role);
 
-      if (!isManagerLikeRole(nextRole)) {
-        return res.status(400).json({ message: "Invalid role. Allowed roles: manager, master" });
+      if (!allowedTargetRoles.includes(nextRole)) {
+        return res.status(400).json({
+          message: `Invalid role. Allowed roles: ${allowedTargetRoles.join(", ")}`,
+        });
       }
 
       if (!isAdminLikeRole(req.user?.role)) {
@@ -621,7 +631,7 @@ const updateManager = async (req, res) => {
     }
 
     const manager = await User.findOne({
-      where: { id, role: { [Op.in]: MANAGER_LIKE_ROLES } },
+      where: { id, role: { [Op.in]: allowedTargetRoles } },
     });
     if (!manager) return res.status(404).json({ message: "Manager not found" });
 
@@ -712,8 +722,11 @@ const deleteManager = async (req, res) => {
       return res.status(400).json({ success: false, message: "You can't delete your own account" });
     }
 
+    const isMasterActor = normalizeRole(req.user?.role) === "master";
+    const allowedTargetRoles = isMasterActor ? MASTER_MANAGED_ROLES : MANAGER_LIKE_ROLES;
+
     const targetUser = await User.findOne({
-      where: { id, role: { [Op.in]: MANAGER_LIKE_ROLES } },
+      where: { id, role: { [Op.in]: allowedTargetRoles } },
       attributes: ["id", "role"],
     });
     if (!targetUser) {
@@ -724,7 +737,7 @@ const deleteManager = async (req, res) => {
       return res.status(403).json({ success: false, message: "Only admins or masters can delete master users" });
     }
 
-    const result = await deleteUserWithDependencies({ id, role: MANAGER_LIKE_ROLES });
+    const result = await deleteUserWithDependencies({ id, role: allowedTargetRoles });
     if (!result.deleted) {
       return res.status(404).json({ success: false, message: "Manager not found" });
     }

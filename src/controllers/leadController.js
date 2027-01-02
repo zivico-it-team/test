@@ -34,8 +34,12 @@ const getUserDepartment = (user) => {
 
 const isSalesDepartmentEmployee = (user) => {
   const role = normalizeTextValue(user?.role);
+  const professional = normalizeProfessional(user?.professional);
+  const multiDepts = Array.isArray(professional?.departments)
+    ? professional.departments.map(normalizeTextValue)
+    : [];
   const department = normalizeTextValue(getUserDepartment(user));
-  return role === "employee" && department.includes("sales");
+  return role === "employee" && (department.includes("sales") || multiDepts.some((d) => d.includes("sales")));
 };
 
 const LEAD_LIST_ATTRIBUTES = [
